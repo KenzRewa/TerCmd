@@ -106,7 +106,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        listOf("CTRL+C", "TAB", "↑", "↓", "CLEAR").forEach { key ->
+        listOf("↑", "↓", "HISTORY", "CLEAR").forEach { key ->
             shortcuts.addView(TextView(this).apply {
                 text = key
                 textSize = 11f
@@ -115,10 +115,9 @@ class MainActivity : Activity() {
                 setPadding(dp(8), dp(10), dp(8), dp(5))
                 setOnClickListener {
                     when (key) {
-                        "CTRL+C" -> sendToShell("\u0003")
-                        "TAB" -> sendToShell("\t")
                         "↑" -> navigateHistory(-1)
                         "↓" -> navigateHistory(1)
+                        "HISTORY" -> history.forEachIndexed { index, item -> append("${index + 1}  $item") }
                         "CLEAR" -> output.text = ""
                     }
                 }
@@ -148,7 +147,6 @@ class MainActivity : Activity() {
                     status.text = "● SHELL CONNECTED  •  UID ${android.os.Process.myUid()}"
                     status.setTextColor(green)
                     append("Shell aktif. Direktori awal: ${filesDir.absolutePath}")
-                    append("tercmd $ pwd")
                 }
                 var line: String?
                 while (reader.readLine().also { line = it } != null) {
@@ -180,6 +178,7 @@ class MainActivity : Activity() {
         when (command.trim()) {
             "clear", "cls" -> output.text = ""
             "help" -> showHelp()
+            "history" -> history.forEachIndexed { index, item -> append("${index + 1}  $item") }
             "exit" -> {
                 append("Gunakan tombol kembali untuk menutup aplikasi; shell tetap dikelola aplikasi.")
                 sendToShell("exit")
@@ -235,7 +234,6 @@ Catatan:
   • CTRL+C/TAB memerlukan dukungan terminal perangkat.
 """.trimIndent()
         )
-        history.forEachIndexed { index, item -> Unit }
     }
 
     private fun append(line: String) {
