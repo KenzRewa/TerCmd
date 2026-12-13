@@ -1,35 +1,56 @@
-# TERCMD — Android Terminal Starter
+# TERCMD
 
-Versi 0.1.0 • Tanpa root • Android 6.0+ (minSdk 23) • Professional Linux Terminal
+TERCMD is an Android shell starter focused on a Linux-style command-line experience. It does not require root.
 
-## Fitur awal
-- UI terminal Linux.
-- Menjalankan perintah melalui Android `/system/bin/sh`.
-- Perintah bawaan: `help`, `pwd`, `cd`, `clear`, `history`, `whoami`, `uname`.
-- Output perintah dan exit code.
-- Proses berjalan sebagai UID aplikasi Android, bukan root.
+## Current version: 0.2.0
 
-## Batasan
-Ini starter project, bukan implementasi penuh Termux, Windows CMD, WSL, atau Ubuntu. Android tidak menyediakan WSL. Distro Linux tanpa root umumnya dijalankan melalui PRoot/userland.
-Versi ini belum menyertakan PTY interaktif, SSH, package manager Linux, PRoot binary, atau root filesystem Ubuntu. Ketersediaan perintah Android berbeda menurut perangkat.
-`apt`, `pkg`, `sudo`, `systemctl`, `mount`, dan perintah Windows belum tersedia sebagai fitur.
+### Implemented
+- Dark terminal interface with command input.
+- Persistent Android `/system/bin/sh` process for a session (commands share shell state, including `cd` and exported variables).
+- Live stdout/stderr display.
+- Command history navigation using the on-screen arrows.
+- Help and clear built-ins.
+- Android app sandbox; no root privileges.
 
-## Build APK
-Persyaratan: Android Studio, JDK 17, Android SDK Platform 35. Proyek memakai Android Gradle Plugin 8.9.2 dan Kotlin 2.1.10.
+### Not implemented yet
+- A true PTY terminal emulator. Interactive full-screen programs such as `vim`, `top`, and interactive SSH sessions may not work correctly.
+- Ubuntu, Debian, Kali, PRoot, or a Linux package manager.
+- Windows CMD, PowerShell, or WSL.
+- Root access.
 
-1. Buka folder proyek di Android Studio.
-2. Tunggu Gradle Sync dan gunakan Gradle JDK 17.
-3. Pilih Build > Build Bundle(s) / APK(s) > Build APK(s).
-4. APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
+Android does not run Microsoft WSL2 natively. A Linux distribution on a non-rooted Android device generally needs a compatible PRoot implementation and a verified root filesystem. Do not treat the Android shell as Ubuntu.
 
-## CMD
-Jika Gradle tersedia di PATH, jalankan `gradle assembleDebug` dari folder proyek.
+## Build APK on GitHub (no Git installed locally)
 
-## Install
-Pindahkan APK ke HP dan buka file tersebut, lalu izinkan instalasi dari sumber itu bila diminta. Atau jalankan `adb install -r app\\build\\outputs\\apk\\debug\\app-debug.apk`.
+1. Open the repository's **Actions** tab.
+2. Select **Build TERCMD APK**.
+3. If the workflow has not run, click **Run workflow**.
+4. Open the completed workflow run.
+5. Under **Artifacts**, download **TERCMD-debug-apk**.
+6. Extract the ZIP to get `app-debug.apk`, then install it on your Android device.
 
-## Roadmap
-PTY terminal persisten, file manager via Storage Access Framework, PRoot + rootfs Ubuntu/Debian/Alpine, verifikasi SHA-256, SSH/SFTP, dan tab terminal.
+The workflow also runs automatically whenever code is pushed to the `main` branch. GitHub Actions builds a debug APK; it is not a Play Store-signed release.
 
-## Keamanan
-Perintah dijalankan sebagai proses aplikasi Android. Jangan menjalankan skrip dari sumber yang tidak dipercaya.
+## Build locally
+
+Requirements:
+- JDK 17
+- Android SDK Platform 35
+- Gradle 8.11.1
+
+Run:
+```bash
+gradle --no-daemon assembleDebug
+```
+
+APK output:
+`app/build/outputs/apk/debug/app-debug.apk`
+
+## App details
+- Application ID: `com.tercmd.app`
+- Minimum Android: 6.0 (API 23)
+- Target SDK: 35
+- Version: 0.2.0
+
+## Security
+Commands run under the Android app's own UID and permissions. They do not gain root access. Avoid pasting commands from untrusted sources.
