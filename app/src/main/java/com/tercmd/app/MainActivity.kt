@@ -5,167 +5,254 @@ import android.os.Bundle
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.*
 import java.io.BufferedReader
+import java.io.BufferedWriter
 import java.io.InputStreamReader
-import java.io.File
+import java.io.OutputStreamWriter
+import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
     private lateinit var output: TextView
     private lateinit var input: EditText
     private lateinit var scroll: ScrollView
-    private lateinit var prompt: TextView
-    private var currentDir: File? = null
+    private lateinit var status: TextView
+    private var shell: Process? = null
+    private var shellWriter: BufferedWriter? = null
     private val history = mutableListOf<String>()
-    private val green = Color.rgb(91, 190, 112)
-    private val bg = Color.rgb(15, 20, 17)
-    private val panel = Color.rgb(24, 32, 27)
+    private var historyIndex = 0
+    private val green = Color.rgb(105, 220, 130)
+    private val background = Color.rgb(11, 16, 13)
+    private val panel = Color.rgb(20, 29, 23)
+    private val maxOutputChars = 60000
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        currentDir = filesDir
         buildUi()
-        printLine("TERCMD 0.1.0 — Professional Linux Terminal")
-        printLine("Android shell mode • tanpa root • sandbox aplikasi")
-        printLine("Ketik 'help' untuk daftar perintah.")
-        printLine("Catatan: ini shell Android, bukan Ubuntu/WSL.")
-        updatePrompt()
+        append("TERCMD 0.2.0")
+        append("Android command-line environment • no root")
+        append("Ketik help untuk bantuan. Perintah berjalan sebagai UID aplikasi.")
+        startShell()
     }
 
     private fun buildUi() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
-            setPadding(dp(14), dp(12), dp(14), dp(10))
+            setBackgroundColor(background)
+            setPadding(dp(12), dp(12), dp(12), dp(10))
         }
         root.addView(TextView(this).apply {
-            text = "TERCMD  /  TERMINAL"
-            textSize = 18f
+            text = "TERCMD"
+            textSize = 23f
             setTextColor(green)
-            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "LOCAL ANDROID SHELL  •  NO ROOT"
+            text = "LINUX-STYLE ANDROID TERMINAL  /  v0.2.0"
             textSize = 10f
             setTextColor(Color.LTGRAY)
-            setPadding(0, dp(4), 0, dp(10))
+            setPadding(0, dp(2), 0, dp(10))
         })
-        scroll = ScrollView(this).apply { setBackgroundColor(panel); isFillViewport = true }
+        scroll = ScrollView(this).apply {
+            setBackgroundColor(panel)
+            isFillViewport = true
+        }
         output = TextView(this).apply {
-            setTextColor(Color.rgb(220, 230, 222))
+            setTextColor(Color.rgb(222, 232, 224))
             textSize = 13f
             typeface = Typeface.MONOSPACE
+            setTextIsSelectable(true)
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
         scroll.addView(output)
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        prompt = TextView(this).apply {
-            setTextColor(green); textSize = 12f; typeface = Typeface.MONOSPACE
-            setPadding(0, dp(10), 0, dp(3))
+
+        status = TextView(this).apply {
+            text = "● SHELL STARTING"
+            textSize = 11f
+            setTextColor(green)
+            setPadding(0, dp(8), 0, dp(5))
         }
-        root.addView(prompt)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        root.addView(status)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         input = EditText(this).apply {
-            setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-            hint = "Masukkan perintah..."; textSize = 14f
-            typeface = Typeface.MONOSPACE; singleLine = true
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            hint = "command..."
+            textSize = 14f
+            typeface = Typeface.MONOSPACE
+            singleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEND
-            setPadding(dp(10), dp(8), dp(10), dp(8)); setBackgroundColor(panel)
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            setBackgroundColor(panel)
         }
         row.addView(input, LinearLayout.LayoutParams(0, dp(48), 1f))
         row.addView(Button(this).apply {
-            text = "RUN"; setTextColor(Color.WHITE)
-            setBackgroundColor(Color.rgb(39, 115, 63))
-            setOnClickListener { runCommand() }
-        }, LinearLayout.LayoutParams(dp(82), dp(48)))
+            text = "RUN"
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(38, 125, 66))
+            setOnClickListener { submitCommand() }
+        }, LinearLayout.LayoutParams(dp(76), dp(48)))
         root.addView(row)
+
+        val shortcuts = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        listOf("CTRL+C", "TAB", "↑", "↓", "CLEAR").forEach { key ->
+            shortcuts.addView(TextView(this).apply {
+                text = key
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(Color.LTGRAY)
+                setPadding(dp(8), dp(10), dp(8), dp(5))
+                setOnClickListener {
+                    when (key) {
+                        "CTRL+C" -> sendToShell("\u0003")
+                        "TAB" -> sendToShell("\t")
+                        "↑" -> navigateHistory(-1)
+                        "↓" -> navigateHistory(1)
+                        "CLEAR" -> output.text = ""
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        root.addView(shortcuts)
         input.setOnEditorActionListener { _, action, _ ->
-            if (action == EditorInfo.IME_ACTION_SEND) { runCommand(); true } else false
+            if (action == EditorInfo.IME_ACTION_SEND || action == EditorInfo.IME_NULL) {
+                submitCommand()
+                true
+            } else false
         }
         setContentView(root)
     }
 
-    private fun runCommand() {
-        val command = input.text.toString().trim()
-        if (command.isEmpty()) return
-        input.text.clear()
-        history.add(command)
-        printLine("${prompt.text} $command")
-        when {
-            command == "clear" || command == "cls" -> output.text = ""
-            command == "help" -> showHelp()
-            command == "pwd" -> printLine(currentDir?.absolutePath ?: filesDir.absolutePath)
-            command == "whoami" -> printLine("app_${android.os.Process.myUid()}")
-            command == "uname" || command == "uname -a" ->
-                printLine("Android ${android.os.Build.VERSION.RELEASE} (${android.os.Build.SUPPORTED_ABIS.joinToString()})")
-            command.startsWith("cd ") || command == "cd" -> changeDirectory(command)
-            command == "history" -> history.forEachIndexed { i, s -> printLine("${i + 1}  $s") }
-            else -> executeShell(command)
-        }
-        updatePrompt()
-    }
-
-    private fun changeDirectory(command: String) {
-        val target = command.removePrefix("cd").trim()
-        val next = when {
-            target.isEmpty() || target == "~" -> filesDir
-            target == ".." -> currentDir?.parentFile ?: filesDir
-            target.startsWith("/") -> File(target)
-            else -> File(currentDir, target)
-        }
-        if (next.exists() && next.isDirectory) currentDir = next.canonicalFile
-        else printLine("cd: direktori tidak ditemukan: $target")
-    }
-
-    private fun executeShell(command: String) {
-        Thread {
+    private fun startShell() {
+        thread(name = "tercmd-shell-start") {
             try {
-                val proc = ProcessBuilder("/system/bin/sh", "-c", command)
-                    .directory(currentDir ?: filesDir).redirectErrorStream(true).start()
-                val reader = BufferedReader(InputStreamReader(proc.inputStream))
-                val result = StringBuilder()
-                var line: String?
-                while (reader.readLine().also { line = it } != null) result.append(line).append('\n')
-                val code = proc.waitFor()
+                val process = ProcessBuilder("/system/bin/sh")
+                    .directory(filesDir)
+                    .redirectErrorStream(true)
+                    .start()
+                shell = process
+                shellWriter = BufferedWriter(OutputStreamWriter(process.outputStream))
+                val reader = BufferedReader(InputStreamReader(process.inputStream))
                 runOnUiThread {
-                    if (result.isNotEmpty()) printLine(result.toString().trimEnd())
-                    if (code != 0) printLine("[exit code: $code]")
+                    status.text = "● SHELL CONNECTED  •  UID ${android.os.Process.myUid()}"
+                    status.setTextColor(green)
+                    append("Shell aktif. Direktori awal: ${filesDir.absolutePath}")
+                    append("tercmd $ pwd")
+                }
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    val text = line ?: continue
+                    runOnUiThread { append(text) }
+                }
+                val code = process.waitFor()
+                runOnUiThread {
+                    status.text = "● SHELL STOPPED (exit $code)"
+                    status.setTextColor(Color.YELLOW)
                 }
             } catch (e: Exception) {
-                runOnUiThread { printLine("TERCMD: ${e.message}") }
+                runOnUiThread {
+                    status.text = "● SHELL ERROR"
+                    status.setTextColor(Color.RED)
+                    append("Gagal memulai shell: ${e.message}")
+                }
             }
-        }.start()
+        }
+    }
+
+    private fun submitCommand() {
+        val command = input.text.toString()
+        if (command.isBlank()) return
+        input.text.clear()
+        history.add(command)
+        historyIndex = history.size
+        append("tercmd $ $command")
+        when (command.trim()) {
+            "clear", "cls" -> output.text = ""
+            "help" -> showHelp()
+            "exit" -> {
+                append("Gunakan tombol kembali untuk menutup aplikasi; shell tetap dikelola aplikasi.")
+                sendToShell("exit")
+            }
+            else -> sendToShell(command)
+        }
+    }
+
+    private fun sendToShell(value: String) {
+        thread(name = "tercmd-shell-input") {
+            try {
+                val writer = shellWriter
+                if (writer == null) {
+                    runOnUiThread { append("Shell belum siap atau sudah berhenti.") }
+                    return@thread
+                }
+                synchronized(writer) {
+                    writer.write(value)
+                    if (!value.endsWith("\n") && value != "\u0003" && value != "\t") writer.newLine()
+                    writer.flush()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { append("Input error: ${e.message}") }
+            }
+        }
+    }
+
+    private fun navigateHistory(direction: Int) {
+        if (history.isEmpty()) return
+        historyIndex = (historyIndex + direction).coerceIn(0, history.size)
+        input.setText(if (historyIndex == history.size) "" else history[historyIndex])
+        input.setSelection(input.text.length)
     }
 
     private fun showHelp() {
-        printLine("""
-Perintah bawaan:
-  help          tampilkan bantuan
-  clear / cls   bersihkan layar
-  pwd           tampilkan direktori aktif
-  cd <folder>   pindah direktori
-  whoami        tampilkan UID aplikasi
-  uname -a      info Android dan arsitektur
-  history       riwayat perintah
+        append(
+            """
+Perintah aplikasi:
+  help       bantuan
+  clear      bersihkan layar
+  history    tampilkan riwayat perintah
+  exit       hentikan shell
 
-Perintah shell Android yang mungkin tersedia:
-  ls, cat, echo, mkdir, cp, mv, rm, find, grep
+Perintah shell Android (tergantung perangkat):
+  pwd, cd, ls, cat, echo, mkdir, cp, mv, rm, grep, find
+  id, uname, getprop, df, ps
 
-Batasan:
-  - Akses file dibatasi sandbox Android.
-  - Tidak ada akses root atau Windows CMD asli.
-  - apt/pkg/WSL belum disediakan dalam versi awal.
-""".trimIndent())
+Catatan:
+  • Ini shell Android, bukan Windows CMD atau WSL.
+  • Akses file dibatasi sandbox Android.
+  • Tidak berjalan sebagai root.
+  • Ubuntu/Debian memerlukan PRoot + rootfs (belum tersedia).
+  • CTRL+C/TAB memerlukan dukungan terminal perangkat.
+""".trimIndent()
+        )
+        history.forEachIndexed { index, item -> Unit }
     }
 
-    private fun printLine(value: String) {
-        output.append(value); output.append("\n")
-        scroll.post { scroll.fullScroll(ScrollView.FOCUS_DOWN) }
+    private fun append(line: String) {
+        output.append(line)
+        output.append("\n")
+        if (output.length() > maxOutputChars) {
+            output.text = output.text.substring(output.length() - maxOutputChars / 2)
+        }
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
-    private fun updatePrompt() {
-        prompt.text = "tercmd:${currentDir?.absolutePath ?: "/"} $"
+
+    override fun onDestroy() {
+        try { shellWriter?.close() } catch (_: Exception) {}
+        shell?.destroy()
+        super.onDestroy()
     }
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
 }
