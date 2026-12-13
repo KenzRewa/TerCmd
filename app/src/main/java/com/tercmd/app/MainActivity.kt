@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.*
+import android.content.Intent
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
@@ -51,11 +52,17 @@ class MainActivity : Activity() {
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
         })
         root.addView(TextView(this).apply {
-            text = "LINUX-STYLE ANDROID TERMINAL  /  v0.2.0"
+            text = "LINUX + WINDOWS REMOTE  /  v0.3.0"
             textSize = 10f
             setTextColor(Color.LTGRAY)
             setPadding(0, dp(2), 0, dp(10))
         })
+        root.addView(Button(this).apply {
+            text = "CONNECT TO WINDOWS LAPTOP VIA SSH"
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(38, 92, 145))
+            setOnClickListener { startActivity(Intent(this@MainActivity, WindowsSshActivity::class.java)) }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
         scroll = ScrollView(this).apply {
             setBackgroundColor(panel)
             isFillViewport = true
